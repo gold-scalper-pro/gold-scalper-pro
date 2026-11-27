@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1118">
+<link rel="manifest" href="manifest.json">
+<title>GOLD SCALPER PRO</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1118;--panel:#141e29;--line:#263544;--muted:#9aabba;--gold:#f2c94c;--green:#29c58b;--red:#ff6877}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef4f8;font:16px system-ui, sans-serif;padding:18px;max-width:620px;margin:auto}
+header{display:flex;align-items:center;gap:12px;margin:8px 0 22px}.logo{width:44px;height:44px;border-radius:14px;background:var(--gold);color:#101820;display:grid;place-items:center;font-weight:900;font-size:20px}
+h1{font-size:19px;margin:0}small,.muted{color:var(--muted)}.tag{font-size:11px;border:1px solid var(--line);border-radius:20px;padding:4px 8px;color:var(--gold);margin-left:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:17px;margin:12px 0}
+.label{color:var(--muted);font-size:13px}.price{font-size:36px;font-weight:750;letter-spacing:-1px;margin:5px 0}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.status{display:inline-block;padding:7px 10px;border-radius:10px;background:#263544;color:var(--gold);font-weight:650;font-size:13px}
+button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:12px;background:#0e1720;color:#fff}
+button{background:var(--gold);color:#101820;border:0;font-weight:750;cursor:pointer}
+input{width:100%;margin:8px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#0e1720;padding:12px;border-radius:12px}.metric b{display:block;font-size:18px;margin-top:4px}
+.note{font-size:12px;line-height:1.5;color:var(--muted)}.warning{border-color:#725d24;background:#211d12}.actions{display:flex;gap:9px}.actions button{flex:1}
+</style>
+</head>
+<body>
+<header><div class="logo">G</div><div><h1>GOLD SCALPER PRO</h1><small>Android Signals • Demo build v0.1</small></div><span class="tag">SIGNALS ONLY</span></header>
+
+<section class="card">
+ <div class="row"><span class="label">XAU/USD • Indicative spot price</span><span id="feedState" class="status">Connecting…</span></div>
+ <div class="price" id="price">—</div>
+ <div class="row"><small id="updated">Waiting for price feed</small><button id="refresh">Refresh</button></div>
+</section>
+
+<section class="card">
+ <div class="row"><b>Strategy status</b><span class="status" id="signal">WAIT</span></div>
+ <p class="note" id="strategyNote">M1/M5 candle feed is not connected. The app will not invent BUY/SELL signals from a spot quote alone.</p>
+ <div class="grid">
+  <div class="metric"><span class="label">Trend filter</span><b>EMA 20 / 50</b></div>
+  <div class="metric"><span class="label">Momentum</span><b>RSI 14</b></div>
+  <div class="metric"><span class="label">Volatility</span><b>ATR 14</b></div>
+  <div class="metric"><span class="label">Risk target</span><b>2R</b></div>
+ </div>
+</section>
+
+<section class="card">
+ <b>Price alert</b>
+ <p class="note">Set a level. The alert works while this page is open; browser notification permission is required.</p>
+ <label class="label" for="target">Alert when XAU/USD reaches or crosses</label>
+ <input id="target" type="number" inputmode="decimal" step="0.01" placeholder="Enter target price">
+ <div class="actions"><button id="above">Alert above</button><button id="below">Alert below</button></div>
+ <p class="note" id="alertState">No alert set.</p>
+</section>
+
+<section class="card warning">
+ <b>Important data limitation</b>
+ <p class="note">This free build uses an indicative XAU/USD spot quote, refreshed about every 30 seconds. It is not the Exness XAUUSDm bid/ask feed and does not provide the M1/M5 OHLC candles required to calculate EMA, RSI and ATR reliably. Therefore automatic trade signals are disabled until a suitable candle-data source is connected.</p>
+</section>
+<p class="note">Educational tool only. Not financial advice. No orders are sent to Exness. Verify every price and signal in your broker platform.</p>
+<script>
+const priceEl=document.getElementById('price'), feedEl=document.getElementById('feedState'), updatedEl=document.getElementById('updated');
+let lastPrice=null, alertMode=null, alertTarget=null, alerted=false;
+async function loadPrice(){
+  feedEl.textContent='Updating…';
+  try{
+    const r=await fetch('https://api.gold-api.com/price/XAU');
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    const p=Number(d.price ?? d);
+    if(!Number.isFinite(p)) throw new Error('Unexpected price response');
+    lastPrice=p; priceEl.textContent='$'+p.toFixed(2);
+    const raw=d.updatedAt || d.updated_at || d.timestamp;
+    updatedEl.textContent=raw ? 'Source updated: '+new Date(raw).toLocaleString() : 'Indicative spot • refreshed now';
+    feedEl.textContent='Feed online';
+    checkAlert();
+  }catch(e){feedEl.textContent='Feed unavailable';updatedEl.textContent='Could not load price. Check internet and retry.';}
+}
+function setAlert(mode){
+  const t=Number(document.getElementById('target').value);
+  if(!Number.isFinite(t)||t<=0){document.getElementById('alertState').textContent='Enter a valid target price first.';return;}
+  alertMode=mode;alertTarget=t;alerted=false;
+  document.getElementById('alertState').textContent=`Alert set: ${mode==='above'?'above':'below'} $${t.toFixed(2)}. Keep this page open.`;
+  if('Notification' in window && Notification.permission==='default') Notification.requestPermission();
+  checkAlert();
+}
+function checkAlert(){
+  if(lastPrice===null||alerted||alertTarget===null)return;
+  const hit=alertMode==='above'?lastPrice>=alertTarget:lastPrice<=alertTarget;
+  if(hit){
+    alerted=true;
+    const msg=`XAU/USD reached $${lastPrice.toFixed(2)}`;
+    document.getElementById('alertState').textContent='TRIGGERED: '+msg;
+    if('Notification' in window && Notification.permission==='granted') new Notification('GOLD SCALPER PRO',{body:msg});
+    else alert(msg);
+  }
+}
+document.getElementById('refresh').onclick=loadPrice;
+document.getElementById('above').onclick=()=>setAlert('above');
+document.getElementById('below').onclick=()=>setAlert('below');
+loadPrice();setInterval(loadPrice,30000);
+if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>

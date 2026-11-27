@@ -5,5 +5,5 @@
   "display": "standalone",
   "background_color": "#0b1118",
   "theme_color": "#0b1118",
-  "description": "XAUUSD M1/M5 live candle signal monitor; repaired alert handling and independent stream startup"
+  "description": "XAUUSD M1/M5 signal monitor with detailed SignalR connection diagnostics"
 }
